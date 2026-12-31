@@ -1,0 +1,31 @@
+# Notice
+
+Eclipse is a modified version of **Sunbird 0.8.9**, written by the Sunbird authors.
+
+- Original project: https://github.com/sunbird-tools/sunbird
+- Licence of the original and of this version: EUPL-1.2, in `LICENSE`
+- This version was first modified on 2026-12-31
+
+Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't report its problems to them. It also has nothing to do with the Eclipse IDE or the Eclipse Foundation.
+
+## What was changed (2026-12-31)
+
+- Renamed to Eclipse in the app, the launcher, its folders and its settings.
+- Uses its own folders, so it doesn't touch an installed Sunbird.
+- Replaced the logo and the accent colours.
+- Turned off the self-updater, the plugin catalogue and every other download from Sunbird's servers. The loader and plugins are installed from the folder the launcher comes in.
+- Removed the link to Sunbird's Discord server.
+- Added an "About" card that credits Sunbird.
+- Added the files in `extras/`.
+- Left out Sunbird's build servers and publishing setup (`.github`, `nix`, `flake.*`, `.cade`, `.coderabbit.yaml`) and `CONTRIBUTING.md`.
+
+## What still says Sunbird, and why
+
+- `LICENSE`, this file, `docs/SUNBIRD-README.md` and `docs/SUNBIRD-AGENTS.md`: the original's licence and documents.
+- The plugin interface (`sunbird:plugin`, `sunbird-sdk`, `min-sunbird` and similar): renaming it would stop plugins made for Sunbird from loading.
+- The author name inside plugins that the Sunbird authors wrote.
+- The `sunhook` library, which is downloaded from the original project when building.
+
+## If you share it
+
+The EUPL-1.2 asks you to keep `LICENSE` and this notice, keep the same licence, and give people the source code along with the program.
