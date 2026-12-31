@@ -10,8 +10,8 @@ Eclipse is a modified version of [Sunbird](https://github.com/sunbird-tools/sunb
 
 Get both files from the [latest release](../../releases/latest):
 
-- `Eclipse-2026.12.31-Windows.zip`: the app
-- `Eclipse-2026.12.31-source.zip`: the source code
+- `Eclipse-2027.01.01-Windows.zip`: the app
+- `Eclipse-2027.01.01-source.zip`: the source code
 
 ## Install
 
@@ -26,7 +26,30 @@ It worked if **User Settings** has an **Eclipse** section. From then on, open Di
 
 ## More plugins
 
-Go to User Settings → Eclipse → Plugins → **Install from File**, then pick one from the `more-plugins` folder.
+Go to User Settings → **Plugin Catalog** (in the Eclipse section) and click **Install** on any plugin. There are 87 to choose from.
+
+No internet? Use Plugins → **Install from File** and pick one from the `more-plugins` folder that comes with Eclipse.
+
+The [plugins](plugins) folder here holds the files the catalog installs.
+
+New in 2027.01.01:
+
+- **message-log**: keeps deleted messages on screen and shows what edited ones said before
+- **keyword-alerts**: tells you when someone says one of your words
+- **platform-icons**: shows if people are on PC, phone, browser or console
+- **friend-alerts**: tells you when a friend removes you, you lose a server, or a friend you pick comes online
+- **fun-commands**: `/flip`, `/roll`, `/choose`, `/8ball`, `/mock`, `/owo`, `/clap` and `/reverse`
+- **reminders**: "Remind me" on a message, and `/remind`
+
+## See each other's fake cosmetics
+
+**fake-cosmetics** 2.0 is already installed with Eclipse. Everyone who wants to see each other needs this version.
+
+1. Open the plugin's settings and pick your look.
+2. Turn on **Share my look**. It's off by default. It adds invisible text to the end of your About Me, using about 50 of its 190 characters.
+3. Open each other's profile once. After that, the look also shows in chat and member lists.
+
+Your fake name is never shared. Turning **Share my look** off removes the text.
 
 ## Uninstall
 

@@ -19,6 +19,11 @@ Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't 
 - Added the files in `extras/`.
 - Left out Sunbird's build servers and publishing setup (`.github`, `nix`, `flake.*`, `.cade`, `.coderabbit.yaml`) and `CONTRIBUTING.md`.
 
+## What was changed (2027-01-01)
+
+- Updated the Fake Cosmetics plugin to 2.0.0 and added six plugins in `extras/plugins`: Message Log, Keyword Alerts, Platform Icons, Friend Alerts, Fun Commands and Reminders.
+- The Plugin Catalog page lists Eclipse's own plugins again, from https://github.com/luccrz/eclipse. It doesn't use Sunbird's servers.
+
 ## What still says Sunbird, and why
 
 - `LICENSE`, this file, `docs/SUNBIRD-README.md` and `docs/SUNBIRD-AGENTS.md`: the original's licence and documents.
