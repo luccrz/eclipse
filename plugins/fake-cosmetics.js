@@ -1,5 +1,5 @@
 // @description Gives you a fake name, avatar decoration, nameplate, profile effect and name style, and shows the looks other Eclipse users share
-// @version 2.0.0
+// @version 2.1.2
 // @author Made with Claude
 // @platform desktop
 // @permissions gateway discord
@@ -26,9 +26,14 @@ const TWO_COLORS = [2, 6, 7, 8];
 const NESTED = [
   "author", "user", "users", "mentions", "referenced_message", "message_snapshots", "message", "messages",
   "member", "members", "guild_member", "recipients", "ops", "item", "items", "added_members",
+  "owner", "threads", "first_message", "first_messages", "most_recent_message", "most_recent_messages",
+  "voice_states", "updated_voice_states", "updated_members",
 ];
 const EVENTS = [
   "messageCreate", "messageUpdate", "guildMemberUpdate", "guildMembersChunk", "guildMemberListUpdate", "voiceStateUpdate",
+  "voiceStateUpdateBatch", "passiveUpdateV2", "typingStart", "messageReactionAdd", "guildMemberAdd",
+  "threadCreate", "threadListSync", "threadMembersUpdate", "threadMemberUpdate",
+  "threadMemberListUpdate", "relationshipAdd", "channelCreate", "channelRecipientAdd",
 ];
 
 let settings;
@@ -179,6 +184,7 @@ function wardrobe() {
   if (me && isDressed(mine)) looks.set(me, mine);
   return (id) => {
     if (looks.has(id)) return looks.get(id);
+    notice(id, false);
     const person = id !== me && settings.others && Object.hasOwn(people, id) ? people[id] : null;
     const look = person ? lookOf(person) : null;
     looks.set(id, look);
@@ -208,10 +214,21 @@ function wantItem(sku) {
 }
 
 async function lookUpItems() {
+  let busy = 0;
   while (wanted.length && !unloaded) {
     const sku = wanted.shift();
     await phoenix.sleep(1500);
     const response = await phoenix.discord.get(`/collectibles-products/${sku}`);
+    if (isBusy(response.status)) {
+      wanted.push(sku);
+      busy += 1;
+      if (busy > 3) {
+        for (const left of wanted.splice(0)) asked.delete(left);
+        return;
+      }
+      await phoenix.sleep(MINUTE);
+      continue;
+    }
     if (!response.ok) {
       phoenix.log.info(`item ${sku}: HTTP ${response.status}`);
       continue;
@@ -234,12 +251,17 @@ async function lookUpItems() {
   }
 }
 
-/// Notes the look someone shares, read from a profile this client just loaded.
+function remember(user) {
+  originals.delete(user.id);
+  originals.set(user.id, { ...user });
+  if (originals.size > PEOPLE_MAX) originals.delete(originals.keys().next().value);
+}
+
+/// Notes the look someone shares, read from a profile that was just loaded.
 function meet(profile) {
   const { id } = profile.user;
-  originals.delete(id);
-  originals.set(id, { ...profile.user });
-  if (originals.size > PEOPLE_MAX) originals.delete(originals.keys().next().value);
+  remember(profile.user);
+  checked[id] = Date.now();
 
   const bio = (profile.user_profile && profile.user_profile.bio) || profile.user.bio;
   const shared = readShared(bio);
@@ -254,14 +276,17 @@ function meet(profile) {
   void redrawPerson(id).catch((err) => phoenix.log.warn("could not redraw someone:", String(err)));
 }
 
-/// Draws someone's shared look, or their real one, in the servers you both are in.
-async function redrawPerson(id) {
-  const original = originals.get(id);
+/// Draws someone's shared look, or their real one, in the servers you both are in. `cached` is
+/// Discord's copy of them, for when they have not been met since Discord started. `once` draws it in
+/// one server, which is enough to put back the copy every server shows.
+async function redrawPerson(id, cached, once) {
+  const original = originals.get(id) || cached;
   if (!original || !phoenix.gateway.guildMemberUpdate) return;
   const user = { avatar_decoration_data: null, collectibles: null, display_name_styles: null, ...original };
   const look = !unloaded && settings.others && Object.hasOwn(people, id) ? lookOf(people[id]) : null;
   if (look) dressUser(user, look);
-  for (const { guild, member } of await memberRows(id)) {
+  const rows = await memberRows(id);
+  for (const { guild, member } of once ? openOne(rows) : rows) {
     const update = { ...member, guild_id: guild, user };
     if (look) dressMember(update, look);
     phoenix.enqueue(phoenix.gateway.guildMemberUpdate, update);
@@ -271,6 +296,93 @@ async function redrawPerson(id) {
 async function redrawPeople() {
   for (const id of originals.keys()) if (Object.hasOwn(people, id)) await redrawPerson(id);
 }
+
+// Finding who shares. An About Me comes only with a profile, and Discord loads one only when it is
+// opened, and then reuses it for a while. So this loads the profiles of friends itself, a few at a time.
+
+const MINUTE = 60000;
+/// How old the last look at someone may be: who shares already, a friend who is active, and one in a list.
+const SHARES_AGE = 10 * MINUTE;
+const ACTIVE_AGE = 30 * MINUTE;
+const LISTED_AGE = 6 * 60 * MINUTE;
+const MEET_PAUSE = 10000;
+const MEET_QUICK = 3000;
+const MEET_MAX = 30;
+let friends = new Set();
+/// When each of them was last looked at, by user id.
+let checked = phoenix.storage.get("checked") || {};
+/// Friends seen since Discord started, the latest last.
+const seen = new Set();
+const toMeet = [];
+let meeting = false;
+let meetPause = MEET_PAUSE;
+let meetAfter = 0;
+
+async function readFriends() {
+  const rows = await phoenix.stores.sql("SELECT k, CAST(v AS TEXT) AS v FROM relationships");
+  friends = new Set(rows.map((row) => JSON.parse(row.v)).filter(({ type }) => type === 1).map((row) => String(row.user_id || row.id)));
+  checked = Object.fromEntries(Object.entries(checked).filter(([id]) => friends.has(id) || Object.hasOwn(people, id)));
+}
+
+/// Someone showed up in what Discord sent. `active` is for a message or a voice channel of theirs.
+function notice(id, active) {
+  if (!id || !settings.others || id === myId()) return;
+  const shares = Object.hasOwn(people, id);
+  if (!shares && !friends.has(id)) return;
+  seen.delete(id);
+  seen.add(id);
+  const age = shares ? SHARES_AGE : active ? ACTIVE_AGE : LISTED_AGE;
+  const now = Date.now();
+  if (now < meetAfter || now - (checked[id] || 0) < age || toMeet.length >= MEET_MAX || toMeet.includes(id)) return;
+  toMeet.push(id);
+  meetThem();
+}
+
+function meetThem() {
+  if (meeting) return;
+  meeting = true;
+  void meetAll()
+    .catch((err) => phoenix.log.warn("looking for shared looks:", String(err)))
+    .finally(() => {
+      meeting = false;
+      meetPause = MEET_PAUSE;
+      phoenix.storage.set("checked", checked);
+    });
+}
+
+async function meetAll() {
+  while (toMeet.length && !unloaded) {
+    await phoenix.sleep(meetPause);
+    if (unloaded || !settings.others) return;
+    const id = toMeet.shift();
+    checked[id] = Date.now();
+    const response = await phoenix.discord.get(`/users/${id}/profile?with_mutual_guilds=false&with_mutual_friends=false`);
+    if (isBusy(response.status)) {
+      // Discord wants fewer requests, so leave the rest for later.
+      delete checked[id];
+      toMeet.length = 0;
+      meetAfter = Date.now() + 10 * MINUTE;
+      return;
+    }
+    const profile = response.ok ? response.json() : null;
+    if (profile && profile.user && profile.user.id === id) meet(profile);
+  }
+}
+
+function meetNow() {
+  if (!settings.others) return phoenix.ui.toast("Turn on Show other people's looks first");
+  const ids = [...new Set([...Object.keys(people), ...[...seen].reverse(), ...friends])].slice(0, MEET_MAX);
+  if (!ids.length) return phoenix.ui.toast("No friends to check yet. Opening someone's profile checks them too");
+  toMeet.length = 0;
+  toMeet.push(...ids);
+  meetPause = MEET_QUICK;
+  meetAfter = 0;
+  meetThem();
+  phoenix.ui.toast(`Checking ${ids.length} people. This takes up to ${Math.ceil((ids.length * MEET_QUICK) / MINUTE) * 60} seconds`);
+}
+
+/// An answer that says to try again later, rather than no.
+const isBusy = (status) => status === 429 || status >= 500;
 
 // Sharing yours
 
@@ -286,9 +398,26 @@ function shareSoon() {
   });
 }
 
+/// How long to wait after each try that Discord was too busy for.
+const SHARE_WAITS = [MINUTE, 5 * MINUTE, 15 * MINUTE];
+let shareTries = 0;
+
 /// Writes the shared look into your About Me, or takes it out. The rest of the text stays as it is.
 async function publish() {
-  shareTurn += 1;
+  const turn = ++shareTurn;
+  const later = (why) => {
+    phoenix.log.warn("sharing, trying again later:", why);
+    if (shareTries === SHARE_WAITS.length) {
+      shareTries = 0;
+      phoenix.ui.toast(`${why}. Your look is shared the next time you open Discord`);
+      return;
+    }
+    const wait = SHARE_WAITS[shareTries];
+    shareTries += 1;
+    void phoenix.sleep(wait).then(() => {
+      if (turn === shareTurn && !unloaded) return publish();
+    });
+  };
   const failed = (why) => {
     phoenix.log.warn("sharing:", why);
     phoenix.ui.toast(why);
@@ -296,12 +425,14 @@ async function publish() {
   };
   try {
     const account = await phoenix.discord.get("/users/@me");
+    if (isBusy(account.status)) return later(`Discord is busy (it answered ${account.status})`);
     if (!account.ok) return failed(`Could not read your About Me (Discord answered ${account.status})`);
     const bio = account.json().bio || "";
     const plain = bio.replace(SHARED, "");
     const hidden = settings.share ? sharedText() : "";
     const next = hidden ? (plain ? `${plain} ${hidden}` : hidden) : plain;
     if (next === bio) {
+      shareTries = 0;
       if (settings.share && !hidden) phoenix.ui.toast("Pick a decoration, nameplate, effect or name style to share it");
       return;
     }
@@ -310,11 +441,20 @@ async function publish() {
       return failed(`Your About Me is too long to share your look. Make it ${over} characters shorter, then turn this on again`);
     }
     const saved = await phoenix.discord.patch("/users/@me/profile", { bio: next });
+    if (isBusy(saved.status)) return later(`Discord is busy (it answered ${saved.status})`);
     if (!saved.ok) return failed(`Discord did not save your About Me (it answered ${saved.status})`);
+    shareTries = 0;
     phoenix.ui.toast(hidden ? "Your look is shared with other Eclipse users" : "Your look is no longer shared");
   } catch (err) {
-    failed(`Could not share your look: ${String(err)}`);
+    later(`Could not share your look: ${String(err)}`);
   }
+}
+
+/// Shares again when the text is missing or old, such as after the About Me was edited on a phone or
+/// Discord closed before the last change was sent.
+async function shareIfMissing() {
+  const hidden = settings.share ? sharedText() : "";
+  if (hidden && real && !String(real.bio || "").includes(hidden)) await publish();
 }
 
 // Putting it on
@@ -350,6 +490,7 @@ function walk(value, looks, depth) {
   }
   if ("username" in value && value.id) {
     const look = looks(value.id);
+    if (look && value.id !== myId() && "avatar_decoration_data" in value) remember(value);
     if (look) dressUser(value, look);
     if (look && value.member) dressMember(value.member, look);
   }
@@ -364,6 +505,16 @@ function walk(value, looks, depth) {
   }
   for (const key of NESTED) if (value[key]) walk(value[key], looks, depth + 1);
 }
+/// Whether Discord's copy of someone shows everything in `look`.
+function wears(user, look) {
+  const style = user.display_name_styles;
+  const plate = user.collectibles && user.collectibles.nameplate;
+  return (!look.name || user.global_name === look.name)
+    && (!look.decoration || Boolean(user.avatar_decoration_data) && String(user.avatar_decoration_data.sku_id) === look.decoration.sku)
+    && (!look.nameplate || Boolean(plate) && String(plate.sku_id) === look.nameplate.sku)
+    && (!look.style || Boolean(style) && style.font_id === look.style.font_id && style.effect_id === look.style.effect_id
+      && String(style.colors) === String(look.style.colors));
+}
 const isDressed = (look) => Boolean(look.name || look.decoration || look.nameplate || look.effect || look.style);
 
 // Drawing it now, instead of when Discord next mentions you
@@ -376,15 +527,33 @@ const plainUser = () => ({
   ...real,
 });
 
+/// The newest server profiles of people with a look, by `server:person`. Discord's saved copy is
+/// behind by up to a minute, and drawing with that one would undo a role they just got.
+const members = new Map();
+const MEMBERS_MAX = 500;
+
+function noteMember({ guild_id: guild, user, ...member }) {
+  const key = `${guild}:${user.id}`;
+  members.delete(key);
+  members.set(key, member);
+  if (members.size > MEMBERS_MAX) members.delete(members.keys().next().value);
+}
+
+/// The row of the server that is open, or of any one.
+function openOne(rows) {
+  const open = phoenix.here && phoenix.here().guildId;
+  return [rows.find(({ guild }) => guild === open) || rows[0]].filter(Boolean);
+}
+
 async function memberRows(me) {
   const rows = await phoenix.stores.sql(
     "SELECT k, CAST(v AS TEXT) AS v FROM members WHERE k LIKE ?",
     `%:${me.padStart(20, "0")}`,
   );
-  return rows.map((row) => ({
-    guild: String(row.k).split(":")[0].replace(/^0+/, ""),
-    member: JSON.parse(row.v),
-  }));
+  return rows.map((row) => {
+    const guild = String(row.k).split(":")[0].replace(/^0+/, "");
+    return { guild, member: { ...JSON.parse(row.v), ...members.get(`${guild}:${me}`) } };
+  });
 }
 
 let running = false;
@@ -434,6 +603,33 @@ async function redraw() {
   }
 }
 
+/// Puts your look back where Discord shows your account, without checking whether it is still there:
+/// its saved copy can say so for a minute after the look was lost.
+async function keepMine() {
+  const look = current();
+  if (!real || unloaded || running || !isDressed(look)) return;
+  const rows = openOne(await memberRows(real.id));
+  if (!real || unloaded || running) return;
+  const user = plainUser();
+  dressUser(user, look);
+  if (phoenix.gateway.userUpdate) phoenix.enqueue(phoenix.gateway.userUpdate, user);
+  if (!phoenix.gateway.guildMemberUpdate) return;
+  for (const { guild, member } of rows) {
+    const update = { ...member, guild_id: guild, user, nick: nicks[guild] === undefined ? member.nick : nicks[guild] };
+    dressMember(update, look);
+    phoenix.enqueue(phoenix.gateway.guildMemberUpdate, update);
+  }
+}
+
+/// How many people met last get the same, every fourth check.
+const KEEP_MAX = 10;
+
+async function keepPeople() {
+  if (!settings.others) return;
+  const ids = [...originals.keys()].filter((id) => Object.hasOwn(people, id)).slice(-KEEP_MAX);
+  for (const id of ids) await redrawPerson(id, null, true);
+}
+
 /// The shortest time between two repairs started by the same cause. A redraw can make Discord ask
 /// for your profile again, which would start the next one.
 const REPAIR_GAP = 30000;
@@ -452,6 +648,57 @@ function repair(cause) {
       await refresh();
     }
   })().catch((err) => phoenix.log.error("could not repair the look:", String(err)));
+}
+
+/// How often Discord's copies of everyone with a look are compared with that look.
+const CHECK_EVERY = 15000;
+/// Discord saves its copies with a delay, so a redraw gets time to show before the next one.
+const REDRAW_WAIT = MINUTE;
+const redrawn = {};
+
+/// Draws again whoever Discord holds without their look, whatever put the real one back.
+async function check() {
+  const looks = new Map();
+  const mine = current();
+  if (real && isDressed(mine)) looks.set(real.id, mine);
+  if (settings.others) for (const id of Object.keys(people)) if (!looks.has(id)) looks.set(id, lookOf(people[id]));
+  if (!looks.size) return;
+  const ids = [...looks.keys()];
+  const rows = await phoenix.stores.sql(
+    `SELECT k, CAST(v AS TEXT) AS v FROM users WHERE k IN (${ids.map(() => "?").join(",")})`,
+    ...ids.map((id) => id.padStart(20, "0")),
+  );
+  for (const row of rows) {
+    if (unloaded) return;
+    const id = String(row.k).replace(/^0+/, "");
+    const user = JSON.parse(row.v);
+    if (!looks.has(id)) continue;
+    if (wears(user, looks.get(id))) {
+      delete redrawn[id];
+      continue;
+    }
+    const now = Date.now();
+    const last = redrawn[id] || { next: 0, wait: REDRAW_WAIT };
+    if (now < last.next) continue;
+    redrawn[id] = { next: now + last.wait, wait: Math.min(last.wait * 2, 10 * MINUTE) };
+    if (real && id === real.id) await refresh();
+    else await redrawPerson(id, user);
+  }
+}
+
+async function keepChecking() {
+  for (let turn = 0; !unloaded; turn += 1) {
+    await phoenix.sleep(CHECK_EVERY);
+    if (unloaded) return;
+    try {
+      if (turn % 120 === 0) await readFriends();
+      await keepMine();
+      if (turn % 4 === 3) await keepPeople();
+      await check();
+    } catch (err) {
+      phoenix.log.debug("checking looks:", String(err));
+    }
+  }
 }
 
 let voiceChannel = null;
@@ -518,7 +765,7 @@ function parseCatalog(body) {
 }
 
 async function loadCatalog(force) {
-  if (!force && catalog.v === CATALOG_VERSION && Date.now() - catalog.at < CATALOG_AGE) return;
+  if (!force && catalog.v === CATALOG_VERSION && Date.now() - catalog.at < CATALOG_AGE) return true;
   let why = "";
   for (const path of ["/collectibles-categories/v2?include_bundles=true", "/collectibles-categories?include_bundles=true"]) {
     try {
@@ -547,13 +794,16 @@ async function loadCatalog(force) {
         `items: ${catalog.decorations.length} decorations, ${catalog.nameplates.length} nameplates, ${catalog.effects.length} effects`,
       );
       if (force) phoenix.ui.toast(`Loaded ${count} items. Reopen this page to see them.`);
-      return;
+      // Picks can only be drawn once their items are known.
+      void refresh();
+      return true;
     } catch (err) {
       why = String(err);
     }
   }
   phoenix.log.warn("loading the item list:", why);
   if (force) phoenix.ui.toast(`Could not load the item list: ${why}`);
+  return false;
 }
 
 // Settings
@@ -579,7 +829,7 @@ function defineSettings() {
     about: {
       type: "notice",
       title: "Who sees your look",
-      description: "Only you, until you turn on Share my look. Then other Eclipse users with this plugin see it too, everywhere once they have opened your profile. People without it see your real profile.",
+      description: "Only you, until you turn on Share my look. Then your friends with this plugin see it within about 30 minutes of you being active, and anyone else with it once they open your profile. People without it see your real profile.",
     },
     share: {
       type: "switch",
@@ -591,9 +841,15 @@ function defineSettings() {
     others: {
       type: "switch",
       title: "Show other people's looks",
-      description: "Shows what other Eclipse users share",
+      description: "Shows what other Eclipse users share. To find it, this loads the profiles of friends who show up in Discord, a few at a time.",
       default: true,
       onChange: () => void redrawPeople().catch((err) => phoenix.log.warn("could not redraw people:", String(err))),
+    },
+    meet: {
+      type: "button",
+      title: "Look for shared looks now",
+      description: "Checks up to 30 people again: who already shares, then friends you saw last",
+      onPress: () => meetNow(),
     },
     name: {
       type: "text",
@@ -644,11 +900,15 @@ function hookEvents() {
           nicks[payload.guild_id] = payload.nick || null;
           phoenix.storage.set("nicks", nicks);
         }
+        if (event === "guildMemberUpdate" && payload.user && payload.guild_id
+          && (payload.user.id === me || Object.hasOwn(people, payload.user.id))) noteMember(payload);
         if (event === "voiceStateUpdate" && payload.user_id === me && (payload.channel_id || null) !== voiceChannel) {
           voiceChannel = payload.channel_id || null;
           repair("voice");
         }
-        if (anyoneDressed()) walk(payload, wardrobe(), 0);
+        if (event === "messageCreate" && payload.author) notice(payload.author.id, true);
+        if (event === "voiceStateUpdate" && payload.channel_id) notice(payload.user_id, true);
+        if (anyoneDressed() || settings.others) walk(payload, wardrobe(), 0);
       },
     });
   }
@@ -702,13 +962,51 @@ function dressProfile(response) {
   return { body: profile };
 }
 
+/// Whether an answer to one of your messages holds a number too long for JavaScript, which would come
+/// back changed. Ids are text, so only what stands outside quotes counts.
+const hasLongNumber = (body) => /\d{16,}/.test(body.replace(/"(?:[^"\\]|\\.)*"/g, ""));
+
+/// Dresses the people in messages Discord loads, and in its answer to one you send or edit, which
+/// holds your real account.
 function dressMessages(response) {
-  if (!myId() || !anyoneDressed() || response.status !== 200) return;
-  const messages = response.json();
+  if (!myId() || !anyoneDressed() || response.status < 200 || response.status > 299) return;
+  const messages = response.method !== "GET" && hasLongNumber(response.body) ? null : response.json();
   if (!messages) return;
-  walk(messages, wardrobe(), 0);
-  return { body: messages };
+  const looks = wardrobe();
+  let dressed = false;
+  walk(messages, (id) => {
+    const look = looks(id);
+    if (look) dressed = true;
+    return look;
+  }, 0);
+  return dressed ? { body: messages } : undefined;
 }
+
+/// The same for everything else Discord loads, such as forum posts, threads and friends. Most of it
+/// names nobody with a look, which the text tells without reading it in full.
+function dressRest({ method, path, status, body: text, json }) {
+  const bare = path.split("?")[0];
+  if (!myId() || !anyoneDressed() || status < 200 || status > 299) return;
+  if (!text.includes('"username"') || HANDLED.test(bare)) return;
+  const worn = [myId(), ...(settings.others ? Object.keys(people) : [])];
+  if (!worn.some((id) => text.includes(`"${id}"`)) || hasLongNumber(text)) return;
+  const body = json();
+  if (!body) return;
+  const looks = wardrobe();
+  let dressed = false;
+  const find = (id) => {
+    const look = looks(id);
+    if (look) dressed = true;
+    return look;
+  };
+  walk(body, find, 0);
+  if (body.threads && !Array.isArray(body.threads)) walk(Object.values(body.threads), find, 0);
+  return dressed ? { body } : undefined;
+}
+
+/// Profiles and messages, which have their own handlers.
+const HANDLED = /^\/users\/[^/]+\/profile$|^\/channels\/[^/]+\/messages|^\/guilds\/[^/]+\/messages\/search$|^\/users\/@me\/mentions/;
+
 /// Discord's own profile editor fills itself in from what is shown, so saving it could make a fake
 /// value real. Takes those out of what is sent.
 function guard(request) {
@@ -741,7 +1039,10 @@ function guard(request) {
 
 function hookRequests() {
   phoenix.discord.onResponse({ method: "GET", pathPrefix: "/users/", pathSuffix: "/profile" }, dressProfile);
-  phoenix.discord.onResponse({ method: "GET", pathPrefix: "/channels/", pathIncludes: "/messages" }, dressMessages);
+  phoenix.discord.onResponse({ pathPrefix: "/channels/", pathIncludes: "/messages" }, dressMessages);
+  phoenix.discord.onResponse({ pathPrefix: "/guilds/", pathSuffix: "/messages/search" }, dressMessages);
+  phoenix.discord.onResponse({}, dressRest);
+  phoenix.discord.onResponse({ method: "GET", pathPrefix: "/users/@me/mentions" }, dressMessages);
   phoenix.discord.onRequest({ method: "PATCH", pathPrefix: "/users/@me" }, guard, { cancelOnError: true });
   phoenix.discord.onRequest(
     { method: "PATCH", pathPrefix: "/guilds/", pathIncludes: "/members/@me" }, guard, { cancelOnError: true },
@@ -775,5 +1076,10 @@ phoenix.onUnload(restore);
 void (async () => {
   await readAccount();
   await refresh();
-  await loadCatalog(false);
+  void keepChecking();
+  await shareIfMissing();
+  for (const wait of [MINUTE, 5 * MINUTE, 15 * MINUTE]) {
+    if (unloaded || await loadCatalog(false)) return;
+    await phoenix.sleep(wait);
+  }
 })().catch((err) => phoenix.log.error("starting:", String(err)));
