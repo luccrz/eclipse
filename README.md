@@ -10,8 +10,8 @@ Eclipse is a modified version of [Sunbird](https://github.com/sunbird-tools/sunb
 
 Get both files from the [latest release](../../releases/latest):
 
-- `Eclipse-2027.01.03-Windows.zip`: the app
-- `Eclipse-2027.01.03-source.zip`: the source code
+- `Eclipse-2027.01.04-Windows.zip`: the app
+- `Eclipse-2027.01.04-source.zip`: the source code
 
 ## Install
 
@@ -54,11 +54,13 @@ New in 2027.01.01:
 
 ## See each other's fake cosmetics
 
-**fake-cosmetics** 2.0 is already installed with Eclipse. Everyone who wants to see each other needs this version.
+**fake-cosmetics** is already installed with Eclipse. Everyone who wants to see each other needs version 2.1.2, which comes with Eclipse 2027.01.04.
 
 1. Open the plugin's settings and pick your look.
 2. Turn on **Share my look**. It's off by default. It adds invisible text to the end of your About Me, using about 50 of its 190 characters.
-3. Open each other's profile once. After that, the look also shows in chat and member lists.
+3. Your friends' looks show up by themselves within about 30 minutes of them being active. To see them sooner, open their profile or click **Look for shared looks now** in the plugin's settings.
+
+To find those looks, the plugin loads the profiles of friends who show up in Discord, one every 10 seconds at most. Turning off **Show other people's looks** stops that.
 
 Your fake name is never shared. Turning **Share my look** off removes the text.
 

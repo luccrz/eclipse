@@ -21,7 +21,7 @@ Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't 
 
 ## What was changed (2027-01-01)
 
-- Updated the Fake Cosmetics plugin to 2.0.0 and added six plugins in `extras/plugins`: Message Log, Keyword Alerts, Platform Icons, Friend Alerts, Fun Commands and Reminders.
+- Updated the Fake Cosmetics plugin to 2.1.2 and added six plugins in `extras/plugins`: Message Log, Keyword Alerts, Platform Icons, Friend Alerts, Fun Commands and Reminders.
 - The Plugin Catalog page lists Eclipse's own plugins again, from https://github.com/luccrz/eclipse. It doesn't use Sunbird's servers.
 - Added an update popup. When Discord opens, the launcher asks GitHub for the latest release of https://github.com/luccrz/eclipse, and installs it if the user agrees.
 - Opening a new `eclipse.exe` while Discord runs an older Eclipse offers to restart Discord.
