@@ -25,6 +25,7 @@ Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't 
 - The Plugin Catalog page lists Eclipse's own plugins again, from https://github.com/luccrz/eclipse. It doesn't use Sunbird's servers.
 - Added an update popup. When Discord opens, the launcher asks GitHub for the latest release of https://github.com/luccrz/eclipse, and installs it if the user agrees.
 - Opening a new `eclipse.exe` while Discord runs an older Eclipse offers to restart Discord.
+- Added a setup window, which opens when Eclipse is installed and from the Start Menu. It asks which Discord to use, then for plugins, a theme and startup settings. It finds Discord Phoenix in more folders and no longer picks a build inside normal Discord by itself.
 
 ## What still says Sunbird, and why
 
