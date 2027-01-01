@@ -10,8 +10,8 @@ Eclipse is a modified version of [Sunbird](https://github.com/sunbird-tools/sunb
 
 Get both files from the [latest release](../../releases/latest):
 
-- `Eclipse-2027.01.01-Windows.zip`: the app
-- `Eclipse-2027.01.01-source.zip`: the source code
+- `Eclipse-2027.01.02-Windows.zip`: the app
+- `Eclipse-2027.01.02-source.zip`: the source code
 
 ## Install
 
@@ -23,6 +23,12 @@ You need 64-bit Windows 10 or 11.
 4. Sign in if Discord asks.
 
 It worked if **User Settings** has an **Eclipse** section. From then on, open Discord with the **Eclipse** shortcut.
+
+## Updating
+
+From 2027.01.02 on, Eclipse tells you when a new version is out. When you open Discord, a popup asks if you want to update. Click **Update now** and it installs the new version, then opens Discord.
+
+On an older version? Update by hand once: quit Discord fully (right-click its icon by the clock and choose **Quit**), download the new zip, extract it into a new folder and open `eclipse.exe` from there.
 
 ## More plugins
 
