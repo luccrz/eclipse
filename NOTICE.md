@@ -30,6 +30,10 @@ Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't 
 ## What was changed (2027-01-02)
 
 - Themes can show a wallpaper behind Discord: on `::before` and `::after`, `content: url("https://...")` draws a picture and `aspect-ratio` sets its shape. See `docs/element-rules.md`.
+- Added the Fakenitro plugin 0.7.9 by mantikafasi to the Plugin Catalog, unchanged. Its source is at https://github.com/sunbird-tools/plugins/tree/99d79f9deb/fakenitro, under the EUPL-1.2.
+- Updated the Fake Cosmetics plugin to 2.3.0, with a profile banner and profile colors.
+- Plugins with the "Save files" permission can ask for a picture with `phoenix.files.pickPicture`. Eclipse keeps a copy in its own folder and hands it to Discord on the same PC.
+- An empty text box in a plugin's settings no longer shows another box's hint.
 
 ## What still says Sunbird, and why
 

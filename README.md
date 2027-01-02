@@ -10,8 +10,8 @@ Eclipse is a modified version of [Sunbird](https://github.com/sunbird-tools/sunb
 
 Get both files from the [latest release](../../releases/latest):
 
-- `Eclipse-2027.01.05-Windows.zip`: the app
-- `Eclipse-2027.01.05-source.zip`: the source code
+- `Eclipse-2027.01.06-Windows.zip`: the app
+- `Eclipse-2027.01.06-source.zip`: the source code
 
 ## Install
 
@@ -37,11 +37,15 @@ On an older version? Update by hand once: quit Discord fully (right-click its ic
 
 ## More plugins
 
-Go to User Settings → **Plugin Catalog** (in the Eclipse section) and click **Install** on any plugin. There are 87 to choose from.
+Go to User Settings → **Plugin Catalog** (in the Eclipse section) and click **Install** on any plugin. There are 88 to choose from.
 
 No internet? Use Plugins → **Install from File** and pick one from the `more-plugins` folder that comes with Eclipse.
 
 The [plugins](plugins) folder here holds the files the catalog installs.
+
+New in 2027.01.06:
+
+- **fakenitro** by mantikafasi: sends emojis and stickers as links, and unlocks Nitro stream quality, themes and app icons. Unlocking paid features breaks Discord's rules, so your account could be banned.
 
 New in 2027.01.01:
 
@@ -72,13 +76,15 @@ The link has to start with `https://`. The wallpaper only shows where the theme'
 
 ## See each other's fake cosmetics
 
-**fake-cosmetics** is already installed with Eclipse. Everyone who wants to see each other needs version 2.1.2, which comes with Eclipse 2027.01.04 and newer.
+**fake-cosmetics** is already installed with Eclipse. Everyone who wants to see each other needs version 2.1.2 or newer. Banners and profile colors need 2.3.0, which comes with Eclipse 2027.01.06.
 
 1. Open the plugin's settings and pick your look.
-2. Turn on **Share my look**. It's off by default. It adds invisible text to the end of your About Me, using about 50 of its 190 characters.
+2. Turn on **Share my look**. It's off by default. It adds invisible text to the end of your About Me, using about 50 of its 190 characters, and more with a banner and colors.
 3. Your friends' looks show up by themselves within about 30 minutes of them being active. To see them sooner, open their profile or click **Look for shared looks now** in the plugin's settings.
 
 To find those looks, the plugin loads the profiles of friends who show up in Discord, one every 10 seconds at most. Turning off **Show other people's looks** stops that.
+
+**Your banner:** paste a picture link that starts with `https://` in **Profile banner**. Your friends can only see it if the picture is on Imgur, ImgBB, Catbox, Postimages, Tenor or Giphy. Or turn on **Use a picture from my PC** to pick a PNG, JPG, GIF or WebP. That picture stays on your PC, so only you see it.
 
 Your fake name is never shared. Turning **Share my look** off removes the text.
 
