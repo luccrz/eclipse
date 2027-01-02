@@ -10,8 +10,8 @@ Eclipse is a modified version of [Sunbird](https://github.com/sunbird-tools/sunb
 
 Get both files from the [latest release](../../releases/latest):
 
-- `Eclipse-2027.01.04-Windows.zip`: the app
-- `Eclipse-2027.01.04-source.zip`: the source code
+- `Eclipse-2027.01.05-Windows.zip`: the app
+- `Eclipse-2027.01.05-source.zip`: the source code
 
 ## Install
 
@@ -52,9 +52,27 @@ New in 2027.01.01:
 - **fun-commands**: `/flip`, `/roll`, `/choose`, `/8ball`, `/mock`, `/owo`, `/clap` and `/reverse`
 - **reminders**: "Remind me" on a message, and `/remind`
 
+## Themes
+
+Go to User Settings, then **Themes** in the Eclipse section. To add one, put a `.theme.css` file in the themes folder (the folder button opens it) and switch it on.
+
+From 2027.01.05 on, a theme can show a wallpaper behind Discord:
+
+```css
+#workspace::before {
+  content: url("https://example.com/wallpaper.png");
+  aspect-ratio: 16 / 9;
+  position: absolute;
+  inset: 0;
+  opacity: 0.5;
+}
+```
+
+The link has to start with `https://`. The wallpaper only shows where the theme's own colors are see-through. All the rules are in `docs/element-rules.md` inside the source zip.
+
 ## See each other's fake cosmetics
 
-**fake-cosmetics** is already installed with Eclipse. Everyone who wants to see each other needs version 2.1.2, which comes with Eclipse 2027.01.04.
+**fake-cosmetics** is already installed with Eclipse. Everyone who wants to see each other needs version 2.1.2, which comes with Eclipse 2027.01.04 and newer.
 
 1. Open the plugin's settings and pick your look.
 2. Turn on **Share my look**. It's off by default. It adds invisible text to the end of your About Me, using about 50 of its 190 characters.

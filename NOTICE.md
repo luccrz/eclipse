@@ -27,6 +27,10 @@ Eclipse is not made, supported or endorsed by the Sunbird authors. Please don't 
 - Opening a new `eclipse.exe` while Discord runs an older Eclipse offers to restart Discord.
 - Added a setup window, which opens when Eclipse is installed and from the Start Menu. It asks which Discord to use, then for plugins, a theme and startup settings. It finds Discord Phoenix in more folders and no longer picks a build inside normal Discord by itself.
 
+## What was changed (2027-01-02)
+
+- Themes can show a wallpaper behind Discord: on `::before` and `::after`, `content: url("https://...")` draws a picture and `aspect-ratio` sets its shape. See `docs/element-rules.md`.
+
 ## What still says Sunbird, and why
 
 - `LICENSE`, this file, `docs/SUNBIRD-README.md` and `docs/SUNBIRD-AGENTS.md`: the original's licence and documents.
