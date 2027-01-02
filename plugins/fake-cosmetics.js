@@ -1,8 +1,8 @@
-// @description Gives you a fake name, avatar decoration, nameplate, profile effect and name style, and shows the looks other Eclipse users share
-// @version 2.1.2
+// @description Gives you a fake name, avatar decoration, nameplate, profile effect, profile banner, profile colors and name style, and shows the looks other Eclipse users share
+// @version 2.3.0
 // @author Made with Claude
 // @platform desktop
-// @permissions gateway discord
+// @permissions gateway discord http files
 
 // Your look is drawn by changing what Discord sent to this PC, after it arrived. Nothing is sent to
 // Discord unless you turn on "Share my look": that adds invisible text to the end of your About Me,
@@ -73,6 +73,58 @@ function fakeStyle() {
   return { font_id: Number(settings.nameFont), effect_id: effect, colors };
 }
 
+/// The two colors of a Nitro profile, or null to keep the real ones.
+const fakeColors = () => (settings.profileColors ? [colorNumber(settings.profileTop), colorNumber(settings.profileBottom)] : null);
+
+// The banner. Discord makes a link to its own picture server out of a banner's id, and Eclipse loads
+// `/badge-icons/phx_u_<hex>` on that server from the address the hex spells. So an id that leads there
+// shows any picture.
+
+const LINK_MAX = 300;
+/// Sites a shared banner may come from, by the letter that stands for each. Someone else's Discord loads
+/// that picture, so it only ever asks these for it, and never a server its owner could watch.
+const PICTURE_SITES = { i: "i.imgur.com", b: "i.ibb.co", c: "files.catbox.moe", p: "i.postimg.cc", t: "media.tenor.com", g: "i.giphy.com" };
+const PICTURE_PATH = /^\/[A-Za-z0-9_\-./]{1,100}\.(?:png|jpe?g|gif|webp)$/i;
+
+/// The name of a picture Eclipse keeps on this PC.
+const PC_PICTURE = /^[0-9a-f]{16}_(?:png|jpg|gif|webp)$/;
+
+/// The picture's address in what was typed, or null. A link to an Imgur page becomes its picture.
+function bannerLink(typed) {
+  let link = String(typed || "").trim();
+  if (link && !/^[a-z]+:/i.test(link)) link = `https://${link}`;
+  const page = /^https:\/\/(?:www\.|m\.)?imgur\.com\/([A-Za-z0-9]{5,10})$/i.exec(link);
+  if (page) return `https://i.imgur.com/${page[1]}.png`;
+  return link.length <= LINK_MAX && /^https:\/\/[A-Za-z0-9.-]+\.[A-Za-z]{2,}\/[\x21-\x7e]+$/i.test(link) ? link : null;
+}
+
+const hex = (text) => Array.from(text, (char) => char.charCodeAt(0).toString(16).padStart(2, "0")).join("");
+/// The banner id for a link, or for the name of a picture on this PC.
+const bannerId = (shown) => `../../badge-icons/${PC_PICTURE.test(shown) ? `phx_f_${shown}` : `phx_u_${hex(shown)}`}`;
+
+/// The picture chosen on this PC while it is on, or null.
+function pcBanner() {
+  const name = settings.bannerFromPc ? String(phoenix.storage.get("picture") || "") : "";
+  return PC_PICTURE.test(name) ? name : null;
+}
+
+/// `link` as a letter and a path, or "" when it is not on one of the sites above.
+function packBanner(link) {
+  for (const [letter, site] of Object.entries(PICTURE_SITES)) {
+    const start = `https://${site}`;
+    if (!link || !link.toLowerCase().startsWith(`${start}/`)) continue;
+    const path = link.slice(start.length).split(/[?#]/)[0];
+    return PICTURE_PATH.test(path) && !path.includes("..") ? letter + path : "";
+  }
+  return "";
+}
+
+function unpackBanner(text) {
+  const path = text.slice(1);
+  if (!text || !Object.hasOwn(PICTURE_SITES, text[0]) || !PICTURE_PATH.test(path) || path.includes("..")) return null;
+  return `https://${PICTURE_SITES[text[0]]}${path}`;
+}
+
 function current() {
   return {
     name: fakeName(),
@@ -80,6 +132,8 @@ function current() {
     nameplate: picked(catalog.nameplates, settings.nameplate),
     effect: picked(catalog.effects, settings.effect),
     style: fakeStyle(),
+    colors: fakeColors(),
+    banner: pcBanner() || bannerLink(settings.banner),
   };
 }
 
@@ -88,8 +142,9 @@ function current() {
 const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 /// Characters from here on are invisible copies of ASCII, which an About Me keeps.
 const HIDDEN = 0xe0000;
-/// `~E1:decoration.nameplate.effect.style~`, written with those invisible characters.
-const SHARED = /\s?\u{E007E}\u{E0045}\u{E0031}\u{E003A}[\u{E002D}-\u{E007A}]*\u{E007E}/gu;
+/// `~E1:decoration.nameplate.effect.style~` and `~P1:colors.banner~`, written with those invisible
+/// characters. They are apart because versions before 2.2 read only the first.
+const SHARED = /\s?\u{E007E}[\u{E0045}\u{E0050}]\u{E0031}\u{E003A}[\u{E002D}-\u{E007A}]*\u{E007E}/gu;
 const BIO_MAX = 190;
 
 function pack(number) {
@@ -135,27 +190,46 @@ function unpackStyle(text) {
   return { font_id: font, effect_id: effect, colors };
 }
 
+/// The bit above both colors keeps two black ones from packing to nothing.
+const packColors = (colors) => (colors ? pack(BigInt(colors[0]) | (BigInt(colors[1]) << 24n) | (1n << 48n)) : "");
+
+function unpackColors(text) {
+  const number = unpack(text);
+  if (number === null || number >> 48n !== 1n) return null;
+  return [Number(number & 0xffffffn), Number((number >> 24n) & 0xffffffn)];
+}
+
 /// The invisible text for what is picked, or "" when nothing is. Your fake name stays out of it, so
 /// nobody can use this to pass as someone else on another person's screen.
 function sharedText() {
   const sku = (value) => (/^\d{1,20}$/.test(String(value)) ? pack(value) : "");
   const parts = [sku(settings.decoration), sku(settings.nameplate), sku(settings.effect), packStyle(fakeStyle())];
-  if (!parts.some(Boolean)) return "";
-  return Array.from(`~E1:${parts.join(".")}~`, (char) => String.fromCodePoint(HIDDEN + char.codePointAt(0))).join("");
+  const profile = [packColors(fakeColors()), packBanner(bannerLink(settings.banner))];
+  const tags = (parts.some(Boolean) ? `~E1:${parts.join(".")}~` : "") + (profile.some(Boolean) ? `~P1:${profile.join(".")}~` : "");
+  return Array.from(tags, (char) => String.fromCodePoint(HIDDEN + char.codePointAt(0))).join("");
 }
 
 /// The look hidden in an About Me, or null.
 function readShared(bio) {
   const found = String(bio || "").match(SHARED);
   if (!found) return null;
-  const plain = Array.from(found[found.length - 1].trim(), (char) => String.fromCodePoint(char.codePointAt(0) - HIDDEN)).join("");
-  const parts = plain.slice(4, -1).split(".");
+  const tags = { E: "...", P: "." };
+  for (const tag of found) {
+    const plain = Array.from(tag.trim(), (char) => String.fromCodePoint(char.codePointAt(0) - HIDDEN)).join("");
+    tags[plain[1]] = plain.slice(4, -1);
+  }
+  const parts = tags.E.split(".");
   if (parts.length !== 4) return null;
   const id = (text) => {
     const number = unpack(text);
     return number === null ? null : number.toString();
   };
   const shared = { decoration: id(parts[0]), nameplate: id(parts[1]), effect: id(parts[2]), style: unpackStyle(parts[3]) };
+  const dot = tags.P.indexOf(".");
+  const colors = unpackColors(tags.P.slice(0, Math.max(dot, 0)));
+  const banner = dot < 0 ? null : unpackBanner(tags.P.slice(dot + 1));
+  if (colors) shared.colors = colors;
+  if (banner) shared.banner = banner;
   return Object.values(shared).some(Boolean) ? shared : null;
 }
 
@@ -166,13 +240,17 @@ function known(kind, sku) {
   return item;
 }
 
-function lookOf(person) {
+/// The look `id` shares. Only a friend's banner is shown, since it can be any picture.
+function lookOf(id) {
+  const person = people[id];
   return {
     name: null,
     decoration: known("decorations", person.decoration),
     nameplate: known("nameplates", person.nameplate),
     effect: person.effect ? picked(catalog.effects, person.effect) || { sku: person.effect, id: person.effect } : null,
     style: person.style,
+    colors: person.colors || null,
+    banner: (settings.banners && friends.has(id) && person.banner) || null,
   };
 }
 
@@ -185,8 +263,7 @@ function wardrobe() {
   return (id) => {
     if (looks.has(id)) return looks.get(id);
     notice(id, false);
-    const person = id !== me && settings.others && Object.hasOwn(people, id) ? people[id] : null;
-    const look = person ? lookOf(person) : null;
+    const look = id !== me && settings.others && Object.hasOwn(people, id) ? lookOf(id) : null;
     looks.set(id, look);
     return look;
   };
@@ -283,7 +360,7 @@ async function redrawPerson(id, cached, once) {
   const original = originals.get(id) || cached;
   if (!original || !phoenix.gateway.guildMemberUpdate) return;
   const user = { avatar_decoration_data: null, collectibles: null, display_name_styles: null, ...original };
-  const look = !unloaded && settings.others && Object.hasOwn(people, id) ? lookOf(people[id]) : null;
+  const look = !unloaded && settings.others && Object.hasOwn(people, id) ? lookOf(id) : null;
   if (look) dressUser(user, look);
   const rows = await memberRows(id);
   for (const { guild, member } of once ? openOne(rows) : rows) {
@@ -433,7 +510,7 @@ async function publish() {
     const next = hidden ? (plain ? `${plain} ${hidden}` : hidden) : plain;
     if (next === bio) {
       shareTries = 0;
-      if (settings.share && !hidden) phoenix.ui.toast("Pick a decoration, nameplate, effect or name style to share it");
+      if (settings.share && !hidden) phoenix.ui.toast("Pick something to share first. Your fake name is never shared");
       return;
     }
     const over = Array.from(next).length - BIO_MAX;
@@ -515,7 +592,7 @@ function wears(user, look) {
     && (!look.style || Boolean(style) && style.font_id === look.style.font_id && style.effect_id === look.style.effect_id
       && String(style.colors) === String(look.style.colors));
 }
-const isDressed = (look) => Boolean(look.name || look.decoration || look.nameplate || look.effect || look.style);
+const isDressed = (look) => Boolean(look.name || look.decoration || look.nameplate || look.effect || look.style || look.colors || look.banner);
 
 // Drawing it now, instead of when Discord next mentions you
 
@@ -661,7 +738,7 @@ async function check() {
   const looks = new Map();
   const mine = current();
   if (real && isDressed(mine)) looks.set(real.id, mine);
-  if (settings.others) for (const id of Object.keys(people)) if (!looks.has(id)) looks.set(id, lookOf(people[id]));
+  if (settings.others) for (const id of Object.keys(people)) if (!looks.has(id)) looks.set(id, lookOf(id));
   if (!looks.size) return;
   const ids = [...looks.keys()];
   const rows = await phoenix.stores.sql(
@@ -808,6 +885,48 @@ async function loadCatalog(force) {
 
 // Settings
 
+/// Asks for a picture on this PC. Eclipse keeps a copy, and this plugin only gets that copy's name.
+async function pickBanner() {
+  if (!phoenix.files || !phoenix.files.pickPicture) {
+    phoenix.ui.toast("Update Eclipse to choose a picture from your PC, or paste a link instead");
+    return;
+  }
+  let name;
+  try {
+    name = await phoenix.files.pickPicture();
+  } catch (err) {
+    phoenix.ui.toast(`Couldn't use that picture: ${String((err && err.message) || err)}`);
+    return;
+  }
+  if (!name || unloaded) return;
+  phoenix.storage.set("picture", name);
+  settings.bannerFromPc = true;
+  phoenix.ui.toast(settings.share
+    ? "Only you will see this picture. For a banner friends can see, paste an Imgur link too"
+    : "Banner set. It can take a few minutes to show");
+  void refresh();
+}
+
+/// Turned on without a picture, the switch asks for one.
+async function pcSwitched(on) {
+  if (on && !pcBanner()) {
+    await pickBanner();
+    if (!unloaded && !pcBanner()) settings.bannerFromPc = false;
+  }
+  void refresh();
+}
+
+function bannerPicked() {
+  const link = bannerLink(settings.banner);
+  if (String(settings.banner || "").trim() && !link) {
+    phoenix.ui.toast("That isn't a picture link. It should look like https://i.imgur.com/name.png");
+  } else if (link && settings.share && !packBanner(link)) {
+    phoenix.ui.toast("Only you will see this banner. To share it, upload the picture to Imgur and paste its link");
+  }
+  void refresh();
+  shareSoon();
+}
+
 function defineSettings() {
   const onChange = () => {
     void refresh();
@@ -834,7 +953,7 @@ function defineSettings() {
     share: {
       type: "switch",
       title: "Share my look",
-      description: "Adds invisible text to the end of your About Me with your decoration, nameplate, effect and name style. Changes are shared after about 15 seconds. Your fake name is never shared.",
+      description: "Adds invisible text to the end of your About Me with your decoration, nameplate, effect, name style, profile colors and banner. Changes are shared after about 15 seconds. Your fake name is never shared.",
       default: false,
       onChange: () => void publish(),
     },
@@ -844,6 +963,12 @@ function defineSettings() {
       description: "Shows what other Eclipse users share. To find it, this loads the profiles of friends who show up in Discord, a few at a time.",
       default: true,
       onChange: () => void redrawPeople().catch((err) => phoenix.log.warn("could not redraw people:", String(err))),
+    },
+    banners: {
+      type: "switch",
+      title: "Show friends' banners",
+      description: "Loads the banner pictures your friends share, from Imgur, ImgBB, Catbox, Postimages, Tenor or Giphy. Turn it off if you don't want to see a friend's picture.",
+      default: true,
     },
     meet: {
       type: "button",
@@ -868,6 +993,35 @@ function defineSettings() {
     decoration: pick("Avatar decoration", catalog.decorations, "Drawn around your avatar"),
     nameplate: pick("Nameplate", catalog.nameplates, "Drawn behind your name in lists"),
     effect: pick("Profile effect", catalog.effects, "Plays on your profile. Discord reuses your profile for a few minutes, so a change can take that long to show."),
+    banner: {
+      type: "text",
+      title: "Profile banner",
+      description: "A link to a picture, like https://i.imgur.com/name.png. Press Enter to apply, or leave it empty to keep your real banner. Wide pictures fit best. Friends only see it from Imgur, ImgBB, Catbox, Postimages, Tenor or Giphy.",
+      default: "",
+      onChange: () => bannerPicked(),
+    },
+    bannerFromPc: {
+      type: "switch",
+      title: "Use a picture from my PC",
+      description: "Shows you a picture from your PC as your banner. It is never uploaded, so only you see it. Friends see the link above, if there is one.",
+      default: false,
+      onChange: (on) => void pcSwitched(on),
+    },
+    bannerPick: {
+      type: "button",
+      title: "Choose",
+      description: "Picture for the banner\nA PNG, JPG, GIF or WebP up to 10 MB.",
+      onPress: () => void pickBanner(),
+    },
+    profileColors: {
+      type: "switch",
+      title: "Profile colors",
+      description: "Colors your profile like Nitro does. Like the effect and the banner, a change can take a few minutes to show.",
+      default: false,
+      onChange,
+    },
+    profileTop: { type: "color", title: "Top profile color", default: "#1b1030", onChange },
+    profileBottom: { type: "color", title: "Bottom profile color", default: "#7a5cff", onChange },
     nameEffect: { type: "select", title: "Name style", default: NONE, options: options(EFFECTS), onChange },
     nameFont: {
       type: "select", title: "Name font", description: "Needs a name style", default: "11", options: options(FONTS), onChange,
@@ -959,6 +1113,18 @@ function dressProfile(response) {
       profile.guild_member_profile.profile_effect = effect;
     }
   }
+  if (look.colors || look.banner) {
+    profile.user_profile = profile.user_profile || {};
+    // The server profile's own values win, so it gets them too.
+    for (const shown of [profile.user_profile, profile.guild_member_profile]) {
+      if (!shown) continue;
+      if (look.colors) shown.theme_colors = look.colors;
+      if (look.banner) shown.banner = bannerId(look.banner);
+    }
+    if (look.banner) profile.user.banner = bannerId(look.banner);
+    // Phoenix draws these only for someone with Nitro. Badges and what the account can do stay the same.
+    if (!profile.premium_type) profile.premium_type = 2;
+  }
   return { body: profile };
 }
 
@@ -1024,6 +1190,8 @@ function guard(request) {
     display_name_font_id: look.style && look.style.font_id,
     display_name_effect_id: look.style && look.style.effect_id,
     display_name_colors: look.style && look.style.colors,
+    theme_colors: look.colors,
+    banner: look.banner && bannerId(look.banner),
   };
   let removed = 0;
   for (const [key, value] of Object.entries(fake)) {
@@ -1076,6 +1244,7 @@ phoenix.onUnload(restore);
 void (async () => {
   await readAccount();
   await refresh();
+  await readFriends().catch((err) => phoenix.log.debug("reading friends:", String(err)));
   void keepChecking();
   await shareIfMissing();
   for (const wait of [MINUTE, 5 * MINUTE, 15 * MINUTE]) {
